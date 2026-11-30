@@ -20,8 +20,8 @@ main{display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:16px;padding
 .wrap{display:flex;gap:8px}
 #evalbar{width:18px;background:#222;border-radius:4px;position:relative;overflow:hidden;flex:none}
 #evalfill{position:absolute;bottom:0;left:0;right:0;background:#f0f0f0;height:50%;transition:height .3s}
-#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;flex:1;border-radius:4px;overflow:hidden;user-select:none}
-.sq{display:flex;align-items:center;justify-content:center;font-size:min(8vw,52px);cursor:pointer;position:relative;line-height:1}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1/1;flex:1;min-width:0;border-radius:4px;overflow:hidden;user-select:none}
+.sq{aspect-ratio:1/1;min-width:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:min(8vw,52px);cursor:pointer;position:relative;line-height:1}
 .sq.l{background:var(--light);color:#000}.sq.d{background:var(--dark);color:#000}
 .sq.last{box-shadow:inset 0 0 0 100px rgba(255,235,59,.45)}
 .sq.sel{box-shadow:inset 0 0 0 100px rgba(129,182,76,.7)}
@@ -53,7 +53,7 @@ textarea{width:100%;height:60px;font:12px monospace}
       <div class="row">
         <button class="sec" id="first">⏮</button><button class="sec" id="prev">◀</button>
         <button class="sec" id="next">▶</button><button class="sec" id="last">⏭</button>
-        <button class="sec" id="flip">Flip</button><button class="sec" id="reset">Reset</button>
+        <button class="sec" id="flip">Flip</button><button class="sec" id="reset">Reset</button><button id="refresh">⟳ Refresh board</button><span class="dim" id="upd"></span>
       </div>
     </div>
     <div class="panel">
@@ -72,14 +72,14 @@ textarea{width:100%;height:60px;font:12px monospace}
       <div class="dim" id="estatus">Engine idle (loads on first analysis)</div>
       <div class="row">
         <select id="depthsel"><option>10</option><option selected>15</option><option>20</option></select>
-        <button id="auto">Auto-analyse: ON</button><button class="sec" id="analyse">Analyse now</button>
-        <button class="sec" id="stop">Stop</button>
+        
+        
       </div>
       <div class="dim" style="margin-top:6px">Use analysis only where engine assistance is permitted (e.g. post-game review, not live rated play).</div>
     </div>
     <div class="panel"><h2>Moves</h2><div id="moves" class="dim">–</div></div>
     <div class="panel"><h2>Chess.com games</h2>
-      <div class="dim">Public API data only (Daily games + monthly archives); not real-time Live Chess. Responses may be cached up to 12 h.</div>
+      <div class="dim">Ongoing Daily Chess games only. Checked every 30 s via the public API (not real-time Live Chess; Chess.com may cache responses for up to 12 h).</div>
       <div id="profile"></div><div id="games"></div>
     </div>
   </section>
@@ -96,7 +96,7 @@ const GLYPH = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 /* ---------- Game state ---------- */
-let startFen = START, sans = [], idx = 0, flipped = false, sel = null, auto = true;
+let startFen = START, sans = [], idx = 0, flipped = false, sel = null, playerColor = null, selUrl = null, curUser = null, loadedPgn = null;
 let g = new Chess();
 function rebuild(){
   g = new Chess(startFen);
@@ -115,7 +115,7 @@ function goTo(n){ idx = Math.max(0, Math.min(sans.length, n)); sel=null; rebuild
 
 /* ---------- Board ---------- */
 function render(){
-  const b = $('board'); b.innerHTML = '';
+  const b = $('board'); b.innerHTML = ''; $('evalbar').style.transform = flipped ? 'rotate(180deg)' : '';
   const lm = lastMove(), board = g.board();
   const hints = sel ? g.moves({square: sel, verbose:true}).map(m=>m.to) : [];
   for (let r=0;r<8;r++) for (let c=0;c<8;c++){
@@ -191,7 +191,7 @@ function handle(line){
     $('evalfill').style.height = (frac*100)+'%';
     $('depth').textContent = depth;
     const san = uciToSan(cur.fen, pv);
-    $('pv').textContent = san.join(' ');
+    $('pv').textContent = 'Your best line: ' + san.filter((_, i) => i % 2 === 0).join(' … ');
     if (san[0]) $('best').textContent = san[0];
   }
 }
@@ -222,20 +222,27 @@ function analyse(){
 function stopEngine(){ token++; pending = null; if (worker && searching && !stopping){ stopping = true; worker.postMessage('stop'); } status('Analysis stopped'); }
 function onPosition(){
   $('msg').textContent = '';
-  if (auto) analyse(); else { token++; $('big').textContent='–'; $('big').classList.add('stale'); status('Position changed – press “Analyse now”'); if (worker && searching && !stopping){ stopping=true; worker.postMessage('stop'); } }
+  if (playerColor && g.turn() !== playerColor && !g.game_over()){
+    token++; pending = null;
+    if (worker && searching && !stopping){ stopping = true; worker.postMessage('stop'); }
+    $('big').textContent = '⏳'; $('big').classList.add('stale');
+    $('best').textContent = '–'; $('pv').textContent = ''; $('depth').textContent = '0';
+    status(idx === sans.length ? 'Waiting for opponent to move…' : 'Opponent to move in this position – no suggestion shown');
+    return;
+  }
+  analyse();
 }
 
 /* ---------- Controls ---------- */
 $('first').onclick = () => goTo(0); $('prev').onclick = () => goTo(idx-1);
 $('next').onclick = () => goTo(idx+1); $('last').onclick = () => goTo(sans.length);
 $('flip').onclick = () => { flipped = !flipped; render(); };
-$('reset').onclick = () => setGame(START, []);
-$('analyse').onclick = analyse; $('stop').onclick = stopEngine;
-$('auto').onclick = () => { auto = !auto; $('auto').textContent = 'Auto-analyse: '+(auto?'ON':'OFF'); if (auto) analyse(); };
-$('depthsel').onchange = () => { if (auto) analyse(); };
+$('reset').onclick = () => { playerColor = null; selUrl = null; setGame(START, []); };
+$('depthsel').onchange = () => onPosition();
 $('loadfen').onclick = () => {
   const fen = $('inp').value.trim(); const v = new Chess();
   if (!v.load(fen)) return $('msg').textContent = 'Invalid FEN.';
+  playerColor = null; selUrl = null;
   setGame(v.fen(), []);
 };
 function loadPgn(pgn){
@@ -244,13 +251,13 @@ function loadPgn(pgn){
   const h = v.header(); const fen = h.FEN || START;
   setGame(fen, v.history()); return true;
 }
-$('loadpgn').onclick = () => loadPgn($('inp').value.trim());
+$('loadpgn').onclick = () => { playerColor = null; selUrl = null; loadPgn($('inp').value.trim()); };
 
-/* ---------- Chess.com API service (cached, 429-aware, no polling) ---------- */
-const cache = new Map(); let busyUntil = 0;
-async function api(path){
+/* ---------- Chess.com API service (cached, 429-aware) ---------- */
+const cache = new Map(); let busyUntil = 0, inflight = false;
+async function api(path, force){
   const hit = cache.get(path);
-  if (hit && Date.now() - hit.t < 10*60*1000) return hit;
+  if (hit && !force && Date.now() - hit.t < 10*60*1000) return hit;
   if (Date.now() < busyUntil) throw new Error('Rate limited, retry in '+Math.ceil((busyUntil-Date.now())/1000)+'s');
   const r = await fetch(API+path);
   if (r.status === 429){ const ra = +r.headers.get('Retry-After')||30; busyUntil = Date.now()+ra*1000; throw new Error('Rate limited (429). Retry after '+ra+'s.'); }
@@ -258,44 +265,62 @@ async function api(path){
   if (!r.ok) throw new Error('HTTP '+r.status);
   const e = {t: Date.now(), data: await r.json()}; cache.set(path, e); return e;
 }
-let inflight = false;
-$('connect').onclick = async () => {
-  const u = $('user').value.trim().toLowerCase();
-  if (!/^[a-z0-9_-]{3,25}$/.test(u)) return $('apistatus').textContent = 'Invalid username.';
-  if (inflight) return; inflight = true; $('apistatus').textContent = 'Loading…';
-  try {
-    const prof = await api(u);
-    $('profile').innerHTML = `<p><b>${esc(prof.data.username)}</b> ${prof.data.name?'· '+esc(prof.data.name):''} · <span class="dim">${prof.data.followers} followers</span></p>`;
-    const list = $('games'); list.innerHTML = '';
-    const daily = await api(u+'/games');
-    section(list, 'Current Daily Chess games');
-    (daily.data.games||[]).forEach(x => addGame(list, u, x, 'daily'));
-    if (!(daily.data.games||[]).length) note(list, 'No current daily games.');
-    const arch = await api(u+'/games/archives');
-    const urls = arch.data.archives || [];
-    if (urls.length){
-      const last = urls[urls.length-1].replace(API,'');
-      const mon = await api(last);
-      section(list, 'Completed games – '+last.split('/').slice(-2).join('/'));
-      mon.data.games.slice().reverse().slice(0,40).forEach(x => addGame(list, u, x, 'done'));
-    }
-    $('apistatus').textContent = 'Last refreshed '+new Date(daily.t).toLocaleTimeString()+' (public data, may be cached up to 12 h)';
-  } catch(e){ $('apistatus').textContent = e.message; }
-  inflight = false;
-};
-$('user').addEventListener('keydown', e => { if (e.key==='Enter') $('connect').click(); });
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function section(p,t){ const h=document.createElement('div'); h.innerHTML='<b>'+esc(t)+'</b>'; h.style.cursor='default'; p.appendChild(h); }
 function note(p,t){ const h=document.createElement('div'); h.className='dim'; h.textContent=t; h.style.cursor='default'; p.appendChild(h); }
-function addGame(list, u, x, kind){
-  const wn = (x.white.username||x.white).split('/').pop(), bn = (x.black.username||x.black).split('/').pop();
-  const mine = wn.toLowerCase()===u ? 'White' : 'Black', opp = mine==='White' ? bn : wn;
-  const res = kind==='done' ? (mine==='White'?x.white.result:x.black.result) : (x.turn ? x.turn+' to move' : 'in progress');
+const nameOf = x => String(x.username || x).split('/').pop();
+
+function selectGame(x, u){
+  playerColor = nameOf(x.white).toLowerCase() === u ? 'w' : 'b';
+  flipped = playerColor === 'b';           // board always from the connected player's side
+  selUrl = x.url; loadedPgn = x.pgn;
+  $('inp').value = x.pgn || x.fen || '';
+  if (!(x.pgn && loadPgn(x.pgn)) && x.fen){ const v = new Chess(); if (v.load(x.fen)) setGame(v.fen(), []); }
+}
+function addGame(list, u, x){
+  const wn = nameOf(x.white), bn = nameOf(x.black);
+  const mine = wn.toLowerCase() === u ? 'White' : 'Black', opp = mine === 'White' ? bn : wn;
+  const myTurn = x.turn === mine.toLowerCase();
   const d = document.createElement('div');
-  d.innerHTML = `vs <b>${esc(opp)}</b> (${mine}) <span class="dim">· ${esc(x.time_class)} ${esc(x.time_control)} · ${x.rated?'rated':'unrated'} · ${esc(res)}</span>`;
-  d.onclick = () => { if (x.pgn){ $('inp').value = x.pgn; if (loadPgn(x.pgn)) flipped = mine==='Black', render(); } else if (x.fen){ $('inp').value=x.fen; $('loadfen').click(); } };
+  d.innerHTML = `vs <b>${esc(opp)}</b> (${mine}) <span class="dim">· ${esc(x.time_class)} ${esc(x.time_control)} · ${x.rated?'rated':'unrated'} · ${myTurn?'your move':'waiting on opponent'}</span>`;
+  d.onclick = () => selectGame(x, u);
   list.appendChild(d);
 }
+function renderGames(daily){
+  const list = $('games'); list.innerHTML = '';
+  const gs = daily.data.games || [];
+  section(list, 'Ongoing Daily Chess games');
+  if (!gs.length) note(list, 'No ongoing daily games.');
+  gs.forEach(x => addGame(list, curUser, x));
+  if (selUrl){
+    const x = gs.find(y => y.url === selUrl);
+    if (!x){ note(list, 'Selected game is no longer ongoing.'); selUrl = null; }
+    else if (x.pgn !== loadedPgn) selectGame(x, curUser);   // opponent moved: update board + analysis
+  }
+}
+async function refresh(){
+  if (!curUser) return $('apistatus').textContent = 'Connect a username first.';
+  if (inflight) return; inflight = true; $('apistatus').textContent = 'Checking…';
+  try {
+    renderGames(await api(curUser+'/games', true));
+    $('apistatus').textContent = '';
+    $('upd').textContent = 'Last checked '+new Date().toLocaleTimeString()+' · auto-checks every 30 s';
+  } catch(e){ $('apistatus').textContent = e.message; }
+  inflight = false;
+}
+$('connect').onclick = async () => {
+  const u = $('user').value.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,25}$/.test(u)) return $('apistatus').textContent = 'Invalid username.';
+  try {
+    const prof = await api(u, true);
+    $('profile').innerHTML = `<p><b>${esc(prof.data.username)}</b> ${prof.data.name?'· '+esc(prof.data.name):''}</p>`;
+  } catch(e){ return $('apistatus').textContent = e.message; }
+  curUser = u; selUrl = null; playerColor = null;
+  refresh();
+};
+$('user').addEventListener('keydown', e => { if (e.key==='Enter') $('connect').click(); });
+$('refresh').onclick = refresh;
+setInterval(() => { if (curUser && !document.hidden) refresh(); }, 30000);
 
 setGame(START, []);
 </script>
