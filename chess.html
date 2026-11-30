@@ -1,328 +1,827 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chess Viewer – Stockfish analysis</title>
+<title>Chess Viewer — Stockfish 19</title>
 <style>
-:root{--bg:#15191E;--panel:#20262D;--green:#81B64C;--text:#F0F0F0;--dim:#A0A8B0;--light:#eeeed2;--dark:#769656}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,sans-serif}
-header{padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel)}
-header h1{font-size:18px;margin:0 12px 0 0;color:var(--green)}
-input,select,textarea,button{background:var(--bg);color:var(--text);border:1px solid #3a434d;border-radius:6px;padding:7px 10px;font:inherit}
-button{cursor:pointer;background:var(--green);color:#10140c;border:0;font-weight:600}
-button.sec{background:#2f3842;color:var(--text)}
-main{display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:16px;padding:16px;max-width:1200px;margin:auto}
-@media(max-width:820px){main{grid-template-columns:1fr}}
-.panel{background:var(--panel);border-radius:10px;padding:12px;margin-bottom:12px}
-.panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);margin:0 0 8px}
-.wrap{display:flex;gap:8px}
-#evalbar{width:18px;background:#222;border-radius:4px;position:relative;overflow:hidden;flex:none}
-#evalfill{position:absolute;bottom:0;left:0;right:0;background:#f0f0f0;height:50%;transition:height .3s}
-#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1/1;flex:1;min-width:0;border-radius:4px;overflow:hidden;user-select:none}
-.sq{aspect-ratio:1/1;min-width:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:min(8vw,52px);cursor:pointer;position:relative;line-height:1}
-.sq.l{background:var(--light);color:#000}.sq.d{background:var(--dark);color:#000}
-.sq.last{box-shadow:inset 0 0 0 100px rgba(255,235,59,.45)}
-.sq.sel{box-shadow:inset 0 0 0 100px rgba(129,182,76,.7)}
-.sq.hint::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.28);position:absolute}
-.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}.b{color:#111}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-textarea{width:100%;height:60px;font:12px monospace}
-#games div{padding:6px 8px;border-radius:6px;cursor:pointer;border-bottom:1px solid #2c343d}
-#games div:hover{background:#2a323b}
-.dim{color:var(--dim);font-size:13px}
-#moves span{display:inline-block;padding:1px 5px;border-radius:4px;cursor:pointer}
-#moves span.cur{background:var(--green);color:#000}
-#big{font-size:28px;font-weight:700}
-#pv{font-family:monospace;font-size:13px;word-break:break-word}
-.stale{color:#e0a040}
+:root {
+  color-scheme: dark;
+  --bg:#15191e; --panel:#20262d; --green:#81b64c;
+  --text:#f0f0f0; --dim:#a0a8b0; --light:#eeeed2; --dark:#769656;
+}
+* { box-sizing:border-box }
+body {
+  margin:0; background:var(--bg); color:var(--text);
+  font:15px/1.45 system-ui,sans-serif;
+}
+header {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+  padding:12px 16px; background:var(--panel);
+}
+h1 { margin:0 12px 0 0; font-size:18px; color:var(--green) }
+main {
+  display:grid; grid-template-columns:minmax(300px,560px) minmax(280px,1fr);
+  gap:16px; max-width:1250px; margin:auto; padding:16px;
+}
+@media(max-width:820px) { main { grid-template-columns:1fr } }
+.panel { background:var(--panel); border-radius:10px; padding:12px; margin-bottom:12px }
+.panel h2 {
+  margin:0 0 8px; color:var(--dim); font-size:13px;
+  letter-spacing:.05em; text-transform:uppercase;
+}
+.dim { color:var(--dim); font-size:13px }
+input,select,textarea,button {
+  border:1px solid #3a434d; border-radius:6px; padding:8px 10px;
+  background:var(--bg); color:var(--text); font:inherit;
+}
+input { min-width:190px }
+textarea { width:100%; min-height:86px; resize:vertical; font:12px monospace }
+button { cursor:pointer; border:0; background:var(--green); color:#10140c; font-weight:650 }
+button.sec { background:#2f3842; color:var(--text) }
+button:disabled { opacity:.55; cursor:default }
+.row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:8px }
+.wrap { display:flex; gap:8px }
+#board-wrap { position:relative; flex:1; min-width:0 }
+#board {
+  display:grid; grid-template:repeat(8,1fr)/repeat(8,1fr);
+  width:100%; aspect-ratio:1; overflow:hidden; border-radius:4px;
+  user-select:none; position:relative;
+}
+.sq {
+  min-width:0; aspect-ratio:1; overflow:hidden; position:relative;
+  display:flex; align-items:center; justify-content:center;
+  font-size:clamp(25px,6.3vw,52px); line-height:1; cursor:pointer;
+}
+.sq.l { background:var(--light); color:#111 }
+.sq.d { background:var(--dark); color:#111 }
+.sq.last::before {
+  content:""; position:absolute; inset:0; background:rgba(255,235,59,.38);
+}
+.sq.sel::before {
+  content:""; position:absolute; inset:0; background:rgba(129,182,76,.62);
+}
+.sq.hint::after {
+  content:""; position:absolute; width:26%; height:26%; border-radius:50%;
+  background:rgba(0,0,0,.32);
+}
+.piece { position:relative; z-index:1; pointer-events:none }
+.piece.w { color:#fff; text-shadow:0 0 2px #000,0 0 3px #000 }
+.piece.b { color:#111 }
+#arrow-layer {
+  position:absolute; inset:0; width:100%; height:100%;
+  pointer-events:none; z-index:3; overflow:visible;
+}
+#arrow-layer line {
+  stroke:#ffcf33; stroke-width:5; stroke-linecap:round;
+  filter:drop-shadow(0 1px 2px #111);
+}
+#evalbar {
+  width:18px; background:#111; border-radius:4px; overflow:hidden;
+  position:relative; flex:none;
+}
+#evalfill {
+  position:absolute; left:0; right:0; bottom:0; height:50%;
+  background:#eee; transition:height .25s;
+}
+#big { font-size:28px; font-weight:750 }
+.stale { opacity:.65 }
+#pv { font:13px/1.5 monospace; overflow-wrap:anywhere }
+#moves { line-height:2 }
+#moves span { display:inline-block; padding:1px 5px; border-radius:4px; cursor:pointer }
+#moves span.cur { background:var(--green); color:#111 }
+#games div { padding:7px 8px; border-bottom:1px solid #2c343d; cursor:pointer }
+#games div:hover { background:#2a323b }
+#games div.heading, #games div.note { cursor:default }
+#games div.note { color:var(--dim); font-size:13px }
+#games div.heading { font-weight:700 }
+.status { min-height:1.4em }
+.notice { border-left:3px solid var(--green); padding-left:9px }
 </style>
 </head>
 <body>
 <header>
   <h1>♞ Chess Viewer</h1>
-  <input id="user" placeholder="Chess.com username">
+  <input id="username" placeholder="Chess.com username" autocomplete="username">
   <button id="connect">Connect</button>
-  <span class="dim" id="apistatus"></span>
+  <span id="api-status" class="dim status" aria-live="polite"></span>
 </header>
+
 <main>
   <section>
     <div class="panel">
-      <div class="wrap"><div id="evalbar"><div id="evalfill"></div></div><div id="board"></div></div>
-      <div class="row">
-        <button class="sec" id="first">⏮</button><button class="sec" id="prev">◀</button>
-        <button class="sec" id="next">▶</button><button class="sec" id="last">⏭</button>
-        <button class="sec" id="flip">Flip</button><button class="sec" id="reset">Reset</button><button id="refresh">⟳ Refresh board</button><span class="dim" id="upd"></span>
+      <div class="wrap">
+        <div id="evalbar" aria-label="Evaluation bar"><div id="evalfill"></div></div>
+        <div id="board-wrap">
+          <div id="board" aria-label="Chessboard"></div>
+          <svg id="arrow-layer" aria-hidden="true">
+            <defs>
+              <marker id="arrowhead" markerWidth="8" markerHeight="8"
+                refX="6" refY="4" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L8,4 L0,8 z" fill="#ffcf33"></path>
+              </marker>
+            </defs>
+            <line id="best-arrow" marker-end="url(#arrowhead)" visibility="hidden"></line>
+          </svg>
+        </div>
       </div>
+      <div class="row">
+        <button class="sec" id="first" title="First position">⏮</button>
+        <button class="sec" id="prev" title="Previous move">◀</button>
+        <button class="sec" id="next" title="Next move">▶</button>
+        <button class="sec" id="last" title="Last position">⏭</button>
+        <button class="sec" id="flip">Flip board</button>
+        <button class="sec" id="reset">Reset</button>
+      </div>
+      <p class="dim notice">Click a piece, then a highlighted square to enter a legal move. The yellow arrow shows Stockfish’s best move for the currently selected position.</p>
     </div>
+
     <div class="panel">
-      <h2>Position input (manual / FEN / PGN)</h2>
-      <textarea id="inp" placeholder="Paste a FEN or PGN here, or just move pieces on the board"></textarea>
-      <div class="row"><button id="loadfen">Load FEN</button><button id="loadpgn">Load PGN</button></div>
-      <div class="dim" id="msg"></div>
+      <h2>Position input</h2>
+      <textarea id="position-input" placeholder="Paste a FEN or PGN here"></textarea>
+      <div class="row">
+        <button id="load-fen">Load FEN</button>
+        <button id="load-pgn">Load PGN</button>
+      </div>
+      <div id="input-status" class="dim status" aria-live="polite"></div>
     </div>
   </section>
+
   <section>
     <div class="panel">
-      <h2>Stockfish (local, WebAssembly)</h2>
-      <div id="big">–</div>
-      <div>Best move: <b id="best">–</b> · Depth <span id="depth">0</span></div>
+      <h2>Stockfish 19 Lite — local WebAssembly</h2>
+      <div id="big">—</div>
+      <div>Best move: <b id="best">—</b> · Depth <span id="depth">0</span></div>
       <div id="pv" class="dim"></div>
-      <div class="dim" id="estatus">Engine idle (loads on first analysis)</div>
+      <div id="engine-status" class="dim status" aria-live="polite">Engine idle; loads when analysis is requested.</div>
       <div class="row">
-        <select id="depthsel"><option>10</option><option selected>15</option><option>20</option></select>
-        
-        
+        <label for="depth-select">Depth</label>
+        <select id="depth-select">
+          <option value="10">10</option>
+          <option value="15" selected>15</option>
+          <option value="20">20</option>
+        </select>
+        <button id="stop-engine" class="sec">Stop analysis</button>
       </div>
-      <div class="dim" style="margin-top:6px">Use analysis only where engine assistance is permitted (e.g. post-game review, not live rated play).</div>
+      <p class="dim">Use engine assistance only where permitted by the applicable game rules. Do not use it during live rated play where assistance is prohibited.</p>
     </div>
-    <div class="panel"><h2>Moves</h2><div id="moves" class="dim">–</div></div>
-    <div class="panel"><h2>Chess.com games</h2>
-      <div class="dim">Ongoing Daily Chess games only. Checked every 30 s via the public API (not real-time Live Chess; Chess.com may cache responses for up to 12 h).</div>
-      <div id="profile"></div><div id="games"></div>
+
+    <div class="panel">
+      <h2>Moves</h2>
+      <div id="moves" class="dim">—</div>
+    </div>
+
+    <div class="panel">
+      <h2>Chess.com account games</h2>
+      <p class="dim">The Published Data API is read-only and does not provide a supported real-time feed for Live Chess. Ongoing-game listings are Daily Chess; responses may be cached by Chess.com. Refreshing more often does not guarantee fresher data.</p>
+      <div id="profile" class="dim"></div>
+      <div class="row">
+        <button class="sec" id="show-daily">Daily games</button>
+        <button class="sec" id="show-completed">Completed games</button>
+      </div>
+      <div id="games" class="dim">Connect to display publicly available games.</div>
+      <div id="last-updated" class="dim"></div>
     </div>
   </section>
 </main>
 
+<!-- For a fully self-hosted deployment, download chess.js 0.10.3 into your vendor folder
+     and change this script path to ./vendor/chess.js/chess.min.js. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script>
-// Self-host Stockfish and set the path to its main JS file (must be same-origin for Workers).
-// The matching .wasm file must sit next to it. See README note in the chat.
+'use strict';
+
 const ENGINE_PATH = 'vendor/stockfish/stockfish-19-lite-single.js';
-const API = 'https://api.chess.com/pub/player/';
+const API_BASE = 'https://api.chess.com/pub/player/';
 const $ = id => document.getElementById(id);
-const GLYPH = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
-const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const GLYPH = {p:'♟', n:'♞', b:'♝', r:'♜', q:'♛', k:'♚'};
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-/* ---------- Game state ---------- */
-let startFen = START, sans = [], idx = 0, flipped = false, sel = null, playerColor = null, selUrl = null, curUser = null, loadedPgn = null;
-let g = new Chess();
-function rebuild(){
-  g = new Chess(startFen);
-  for (let i=0;i<idx;i++) g.move(sans[i]);
-}
-function lastMove(){
-  if (!idx) return null;
-  const t = new Chess(startFen);
-  for (let i=0;i<idx-1;i++) t.move(sans[i]);
-  return t.move(sans[idx-1]);
-}
-function setGame(fen, list){
-  startFen = fen; sans = list; idx = list.length; sel = null; rebuild(); render(); onPosition();
-}
-function goTo(n){ idx = Math.max(0, Math.min(sans.length, n)); sel=null; rebuild(); render(); onPosition(); }
+let game = new Chess();
+let startFen = START_FEN;
+let sans = [];
+let plyIndex = 0;
+let flipped = false;
+let selectedSquare = null;
+let orientation = 'w';
+let currentUser = null;
+let currentMode = 'daily';
+let currentArchive = null;
+let activeGameUrl = null;
+let activeGamePgn = null;
+let displayedBestUci = null;
+let displayedAnalysisFen = null;
+let profileData = null;
+let dailyGames = [];
+let completedGames = [];
+let archiveMonths = [];
+let archiveIndex = 0;
 
-/* ---------- Board ---------- */
-function render(){
-  const b = $('board'); b.innerHTML = ''; $('evalbar').style.transform = flipped ? 'rotate(180deg)' : '';
-  const lm = lastMove(), board = g.board();
-  const hints = sel ? g.moves({square: sel, verbose:true}).map(m=>m.to) : [];
-  for (let r=0;r<8;r++) for (let c=0;c<8;c++){
-    const rr = flipped ? 7-r : r, cc = flipped ? 7-c : c;
-    const name = 'abcdefgh'[cc] + (8-rr);
-    const p = board[rr][cc];
-    const d = document.createElement('div');
-    d.className = 'sq ' + ((rr+cc)%2 ? 'd' : 'l');
-    if (lm && (lm.from===name || lm.to===name)) d.classList.add('last');
-    if (sel===name) d.classList.add('sel');
-    if (hints.includes(name)) d.classList.add('hint');
-    if (p){ const s = document.createElement('span'); s.className = p.color; s.textContent = GLYPH[p.type]; d.appendChild(s); if(p.color==='w') d.firstChild.style.color='#fff'; }
-    d.onclick = () => clickSq(name);
-    b.appendChild(d);
+/* -------------------- Chess state and board -------------------- */
+function rebuildGame() {
+  game = new Chess(startFen);
+  for (let i = 0; i < plyIndex; i++) {
+    if (!game.move(sans[i])) break;
   }
-  const m = $('moves'); m.innerHTML = '';
-  if (!sans.length) m.textContent = '–';
-  const w = new Chess(startFen); const startNo = parseInt(startFen.split(' ')[5]||'1');
-  let black = startFen.split(' ')[1]==='b';
-  sans.forEach((s,i)=>{
-    const ply = i + (black?1:0);
-    if (ply%2===0){ const n=document.createElement('span'); n.className='dim'; n.textContent = (startNo+Math.floor(ply/2))+'.'; n.style.cursor='default'; m.appendChild(n); }
-    else if (i===0){ const n=document.createElement('span'); n.className='dim'; n.textContent=startNo+'…'; m.appendChild(n); }
-    const e = document.createElement('span'); e.textContent = s; if (i+1===idx) e.className='cur';
-    e.onclick = () => goTo(i+1); m.appendChild(e);
-  });
 }
-function clickSq(name){
-  const piece = g.get(name);
-  if (sel){
-    const mv = g.moves({square: sel, verbose:true}).find(m=>m.to===name);
-    if (mv){
-      const res = g.move({from: sel, to: name, promotion: 'q'});
-      sans = sans.slice(0, idx); sans.push(res.san); idx++; sel = null;
-      render(); onPosition(); return;
+function currentLastMove() {
+  if (!plyIndex) return null;
+  const temp = new Chess(startFen);
+  let result = null;
+  for (let i = 0; i < plyIndex; i++) result = temp.move(sans[i]);
+  return result;
+}
+function setPosition(fen, moves) {
+  startFen = fen;
+  sans = moves.slice();
+  plyIndex = moves.length;
+  selectedSquare = null;
+  rebuildGame();
+  render();
+  positionChanged();
+}
+function gotoPly(n) {
+  plyIndex = Math.max(0, Math.min(sans.length, n));
+  selectedSquare = null;
+  rebuildGame();
+  render();
+  positionChanged();
+}
+function squareName(row, col) {
+  return 'abcdefgh'[col] + String(8 - row);
+}
+function boardCoordinates(square) {
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]);
+  const displayCol = flipped ? 7 - file : file;
+  const displayRow = flipped ? rank - 1 : 8 - rank;
+  const cell = $('board').clientWidth / 8;
+  return {x:(displayCol + .5) * cell, y:(displayRow + .5) * cell};
+}
+function renderArrow() {
+  const line = $('best-arrow');
+  if (!displayedBestUci || displayedAnalysisFen !== game.fen()) {
+    line.setAttribute('visibility', 'hidden');
+    return;
+  }
+  const from = displayedBestUci.slice(0, 2);
+  const to = displayedBestUci.slice(2, 4);
+  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) {
+    line.setAttribute('visibility', 'hidden');
+    return;
+  }
+  const a = boardCoordinates(from), b = boardCoordinates(to);
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const inset = Math.min(13, length * .19);
+  line.setAttribute('x1', a.x + dx / length * inset);
+  line.setAttribute('y1', a.y + dy / length * inset);
+  line.setAttribute('x2', b.x - dx / length * inset);
+  line.setAttribute('y2', b.y - dy / length * inset);
+  line.setAttribute('visibility', 'visible');
+}
+function render() {
+  const boardEl = $('board');
+  boardEl.innerHTML = '';
+  const board = game.board();
+  const lastMove = currentLastMove();
+  const legalTargets = selectedSquare
+    ? game.moves({square:selectedSquare, verbose:true}).map(m => m.to)
+    : [];
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const row = flipped ? 7 - r : r;
+      const col = flipped ? 7 - c : c;
+      const name = squareName(row, col);
+      const piece = board[row][col];
+      const square = document.createElement('div');
+      square.className = 'sq ' + ((row + col) % 2 ? 'd' : 'l');
+      square.dataset.square = name;
+      if (lastMove && (lastMove.from === name || lastMove.to === name)) square.classList.add('last');
+      if (selectedSquare === name) square.classList.add('sel');
+      if (legalTargets.includes(name)) square.classList.add('hint');
+
+      if (piece) {
+        const span = document.createElement('span');
+        span.className = 'piece ' + piece.color;
+        span.textContent = GLYPH[piece.type];
+        square.appendChild(span);
+      }
+      square.addEventListener('click', () => clickSquare(name));
+      boardEl.appendChild(square);
     }
   }
-  sel = (piece && piece.color === g.turn()) ? name : null;
+  renderMoves();
+  requestAnimationFrame(renderArrow);
+}
+function renderMoves() {
+  const el = $('moves');
+  el.replaceChildren();
+  if (!sans.length) { el.textContent = '—'; return; }
+  const blackStarts = startFen.split(/\s+/)[1] === 'b';
+  const startNumber = Number(startFen.split(/\s+/)[5]) || 1;
+
+  sans.forEach((san, i) => {
+    const absolutePly = i + (blackStarts ? 1 : 0);
+    if (absolutePly % 2 === 0) {
+      const label = document.createElement('span');
+      label.className = 'dim';
+      label.textContent = (startNumber + Math.floor(absolutePly / 2)) + '.';
+      label.style.cursor = 'default';
+      el.appendChild(label);
+    } else if (i === 0) {
+      const label = document.createElement('span');
+      label.className = 'dim';
+      label.textContent = startNumber + '…';
+      el.appendChild(label);
+    }
+    const move = document.createElement('span');
+    move.textContent = san;
+    if (i + 1 === plyIndex) move.classList.add('cur');
+    move.title = 'Go to this position';
+    move.addEventListener('click', () => gotoPly(i + 1));
+    el.appendChild(move);
+  });
+}
+function clickSquare(square) {
+  const piece = game.get(square);
+  if (selectedSquare) {
+    const candidate = game.moves({square:selectedSquare, verbose:true})
+      .find(m => m.to === square);
+    if (candidate) {
+      const move = game.move({
+        from:selectedSquare, to:square,
+        promotion:candidate.flags.includes('p') ? 'q' : undefined
+      });
+      if (!move) return;
+      sans = sans.slice(0, plyIndex);
+      sans.push(move.san);
+      plyIndex++;
+      selectedSquare = null;
+      render();
+      positionChanged();
+      return;
+    }
+  }
+  selectedSquare = piece && piece.color === game.turn() ? square : null;
   render();
 }
 
-/* ---------- Engine ---------- */
-let worker = null, ready = false, searching = false, stopping = false, pending = null, token = 0, cur = null;
-function status(t){ $('estatus').textContent = t; }
-function initEngine(){
-  if (worker) return;
-  status('Loading engine…');
-  try { worker = new Worker(ENGINE_PATH); }
-  catch(e){ status('Could not start engine: '+e.message); worker = null; return; }
-  worker.onerror = e => { status('Engine failed to load. Check ENGINE_PATH / vendor files.'); worker=null; ready=false; };
-  worker.onmessage = e => handle(String(e.data));
+/* -------------------- Stockfish Web Worker -------------------- */
+let worker = null;
+let engineReady = false;
+let searching = false;
+let stopping = false;
+let pendingJob = null;
+let analysisToken = 0;
+let activeJob = null;
+
+function engineStatus(text) { $('engine-status').textContent = text; }
+function clearAnalysisDisplay(message = '—') {
+  displayedBestUci = null;
+  displayedAnalysisFen = null;
+  $('big').textContent = message;
+  $('big').classList.remove('stale');
+  $('best').textContent = '—';
+  $('depth').textContent = '0';
+  $('pv').textContent = '';
+  $('evalfill').style.height = '50%';
+  renderArrow();
+}
+function initEngine() {
+  if (worker) return true;
+  engineStatus('Loading Stockfish…');
+  try {
+    worker = new Worker(ENGINE_PATH);
+  } catch (err) {
+    engineStatus('Could not start engine: ' + err.message);
+    worker = null;
+    return false;
+  }
+  worker.onmessage = event => handleEngineLine(String(event.data));
+  worker.onerror = async event => {
+    const message = event.message || 'Unknown worker error';
+    worker = null;
+    engineReady = false;
+    searching = false;
+    stopping = false;
+    try {
+      const response = await fetch(ENGINE_PATH);
+      engineStatus(response.ok
+        ? 'Engine script loaded but failed: ' + message + '. Check that its matching WASM file is beside it.'
+        : 'Engine file unavailable (' + response.status + '): check ' + ENGINE_PATH);
+    } catch {
+      engineStatus('Could not load engine. Serve this site over HTTP/HTTPS and check the relative path.');
+    }
+  };
   worker.postMessage('uci');
+  return true;
 }
-function handle(line){
-  if (line === 'uciok'){ worker.postMessage('setoption name Threads value 1'); worker.postMessage('setoption name Hash value 64'); worker.postMessage('setoption name MultiPV value 1'); worker.postMessage('isready'); }
-  else if (line === 'readyok'){ ready = true; status('Engine ready'); if (pending) { const p = pending; pending = null; start(p); } }
-  else if (line.startsWith('bestmove')){
-    searching = false; stopping = false;
-    if (pending){ const p = pending; pending = null; start(p); return; }
-    if (cur && cur.token === token){ status('Analysis complete'); const bm = line.split(' ')[1]; if (bm && bm!=='(none)') $('best').textContent = uciToSan(cur.fen, [bm])[0] || bm; }
-  }
-  else if (line.startsWith('info') && !stopping && cur && cur.token === token && line.includes(' pv ')){
-    const mp = line.match(/multipv (\d+)/); if (mp && mp[1] !== '1') return;
-    const depth = +(line.match(/ depth (\d+)/)||[])[1];
-    const cp = line.match(/score cp (-?\d+)/), mate = line.match(/score mate (-?\d+)/);
-    const pv = line.split(' pv ')[1].trim().split(' ');
-    const sign = cur.fen.split(' ')[1] === 'w' ? 1 : -1;
-    let txt, frac;
-    if (mate){ const m = sign * +mate[1]; txt = (m>0?'+':'-')+'M'+Math.abs(m); frac = m>0?1:0; }
-    else if (cp){ const v = sign * +cp[1] / 100; txt = (v>0?'+':'')+v.toFixed(2); frac = 1/(1+Math.exp(-v/2.5)); }
-    else return;
-    $('big').textContent = txt; $('big').classList.remove('stale');
-    $('evalfill').style.height = (frac*100)+'%';
-    $('depth').textContent = depth;
-    const san = uciToSan(cur.fen, pv);
-    $('pv').textContent = 'Your best line: ' + san.filter((_, i) => i % 2 === 0).join(' … ');
-    if (san[0]) $('best').textContent = san[0];
-  }
-}
-function uciToSan(fen, moves){
-  const t = new Chess(fen), out = [];
-  for (const m of moves){
-    const r = t.move({from:m.slice(0,2), to:m.slice(2,4), promotion:m[4]});
-    if (!r) break; out.push(r.san);
-  }
-  return out;
-}
-function start(job){
-  cur = job; searching = true;
-  $('big').textContent = '…'; $('big').classList.add('stale'); $('best').textContent='–'; $('pv').textContent=''; $('depth').textContent='0';
-  status('Analysing current position…');
-  worker.postMessage('ucinewgame'); // fresh search state; keeps the same worker
-  worker.postMessage('position fen '+job.fen);
-  worker.postMessage('go depth '+$('depthsel').value);
-}
-function analyse(){
-  if (g.game_over()){ stopEngine(); $('big').textContent = g.in_checkmate() ? 'Mate' : 'Draw'; $('best').textContent='–'; $('pv').textContent=''; status('Game over in this position'); return; }
-  initEngine(); if (!worker) return;
-  const job = {fen: g.fen(), token: ++token};
-  if (!ready){ pending = job; return; }
-  if (searching){ pending = job; if (!stopping){ stopping = true; worker.postMessage('stop'); } }
-  else start(job);
-}
-function stopEngine(){ token++; pending = null; if (worker && searching && !stopping){ stopping = true; worker.postMessage('stop'); } status('Analysis stopped'); }
-function onPosition(){
-  $('msg').textContent = '';
-  if (playerColor && g.turn() !== playerColor && !g.game_over()){
-    token++; pending = null;
-    if (worker && searching && !stopping){ stopping = true; worker.postMessage('stop'); }
-    $('big').textContent = '⏳'; $('big').classList.add('stale');
-    $('best').textContent = '–'; $('pv').textContent = ''; $('depth').textContent = '0';
-    status(idx === sans.length ? 'Waiting for opponent to move…' : 'Opponent to move in this position – no suggestion shown');
+function handleEngineLine(line) {
+  if (line === 'uciok') {
+    worker.postMessage('setoption name Threads value 1');
+    worker.postMessage('setoption name Hash value 64');
+    worker.postMessage('setoption name MultiPV value 1');
+    worker.postMessage('isready');
     return;
   }
-  analyse();
-}
+  if (line === 'readyok') {
+    engineReady = true;
+    engineStatus('Engine ready');
+    if (pendingJob) {
+      const job = pendingJob;
+      pendingJob = null;
+      launchAnalysis(job);
+    }
+    return;
+  }
+  if (line.startsWith('bestmove')) {
+    searching = false;
+    stopping = false;
+    if (pendingJob) {
+      const next = pendingJob;
+      pendingJob = null;
+      launchAnalysis(next);
+      return;
+    }
+    if (activeJob && activeJob.token === analysisToken) {
+      const move = line.split(/\s+/)[1];
+      if (move && move !== '(none)' && activeJob.fen === game.fen()) {
+        displayedBestUci = move;
+        displayedAnalysisFen = activeJob.fen;
+        $('best').textContent = uciToSan(activeJob.fen, [move])[0] || move;
+        renderArrow();
+      }
+      engineStatus('Analysis complete');
+    }
+    return;
+  }
+  if (!line.startsWith('info ') || stopping || !activeJob ||
+      activeJob.token !== analysisToken || !line.includes(' pv ')) return;
 
-/* ---------- Controls ---------- */
-$('first').onclick = () => goTo(0); $('prev').onclick = () => goTo(idx-1);
-$('next').onclick = () => goTo(idx+1); $('last').onclick = () => goTo(sans.length);
-$('flip').onclick = () => { flipped = !flipped; render(); };
-$('reset').onclick = () => { playerColor = null; selUrl = null; setGame(START, []); };
-$('depthsel').onchange = () => onPosition();
-$('loadfen').onclick = () => {
-  const fen = $('inp').value.trim(); const v = new Chess();
-  if (!v.load(fen)) return $('msg').textContent = 'Invalid FEN.';
-  playerColor = null; selUrl = null;
-  setGame(v.fen(), []);
-};
-function loadPgn(pgn){
-  const v = new Chess();
-  if (!v.load_pgn(pgn)) { $('msg').textContent = 'Could not parse PGN.'; return false; }
-  const h = v.header(); const fen = h.FEN || START;
-  setGame(fen, v.history()); return true;
-}
-$('loadpgn').onclick = () => { playerColor = null; selUrl = null; loadPgn($('inp').value.trim()); };
+  const multipv = line.match(/\bmultipv\s+(\d+)/);
+  if (multipv && multipv[1] !== '1') return;
+  const depth = Number((line.match(/\bdepth\s+(\d+)/) || [])[1]) || 0;
+  const cp = line.match(/\bscore cp (-?\d+)/);
+  const mate = line.match(/\bscore mate (-?\d+)/);
+  const pvMatch = line.match(/\bpv\s+(.+)$/);
+  if (!pvMatch) return;
 
-/* ---------- Chess.com API service (cached, 429-aware) ---------- */
-const cache = new Map(); let busyUntil = 0, inflight = false;
-async function api(path, force){
-  const hit = cache.get(path);
-  if (hit && !force && Date.now() - hit.t < 10*60*1000) return hit;
-  if (Date.now() < busyUntil) throw new Error('Rate limited, retry in '+Math.ceil((busyUntil-Date.now())/1000)+'s');
-  const r = await fetch(API+path);
-  if (r.status === 429){ const ra = +r.headers.get('Retry-After')||30; busyUntil = Date.now()+ra*1000; throw new Error('Rate limited (429). Retry after '+ra+'s.'); }
-  if (r.status === 404) throw new Error('Not found.');
-  if (!r.ok) throw new Error('HTTP '+r.status);
-  const e = {t: Date.now(), data: await r.json()}; cache.set(path, e); return e;
-}
-function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function section(p,t){ const h=document.createElement('div'); h.innerHTML='<b>'+esc(t)+'</b>'; h.style.cursor='default'; p.appendChild(h); }
-function note(p,t){ const h=document.createElement('div'); h.className='dim'; h.textContent=t; h.style.cursor='default'; p.appendChild(h); }
-const nameOf = x => String(x.username || x).split('/').pop();
+  // UCI scores are from the side-to-move perspective. Convert to White's perspective.
+  const sideSign = activeJob.fen.split(/\s+/)[1] === 'w' ? 1 : -1;
+  let evaluation, fraction;
+  if (mate) {
+    const value = sideSign * Number(mate[1]);
+    evaluation = (value > 0 ? '+' : '−') + 'M' + Math.abs(value);
+    fraction = value > 0 ? 1 : 0;
+  } else if (cp) {
+    const value = sideSign * Number(cp[1]) / 100;
+    evaluation = (value > 0 ? '+' : '') + value.toFixed(2);
+    fraction = 1 / (1 + Math.exp(-value / 2.5));
+  } else return;
 
-function selectGame(x, u){
-  playerColor = nameOf(x.white).toLowerCase() === u ? 'w' : 'b';
-  flipped = playerColor === 'b';           // board always from the connected player's side
-  selUrl = x.url; loadedPgn = x.pgn;
-  $('inp').value = x.pgn || x.fen || '';
-  if (!(x.pgn && loadPgn(x.pgn)) && x.fen){ const v = new Chess(); if (v.load(x.fen)) setGame(v.fen(), []); }
-}
-function addGame(list, u, x){
-  const wn = nameOf(x.white), bn = nameOf(x.black);
-  const mine = wn.toLowerCase() === u ? 'White' : 'Black', opp = mine === 'White' ? bn : wn;
-  const myTurn = x.turn === mine.toLowerCase();
-  const d = document.createElement('div');
-  d.innerHTML = `vs <b>${esc(opp)}</b> (${mine}) <span class="dim">· ${esc(x.time_class)} ${esc(x.time_control)} · ${x.rated?'rated':'unrated'} · ${myTurn?'your move':'waiting on opponent'}</span>`;
-  d.onclick = () => selectGame(x, u);
-  list.appendChild(d);
-}
-function renderGames(daily){
-  const list = $('games'); list.innerHTML = '';
-  const gs = daily.data.games || [];
-  section(list, 'Ongoing Daily Chess games');
-  if (!gs.length) note(list, 'No ongoing daily games.');
-  gs.forEach(x => addGame(list, curUser, x));
-  if (selUrl){
-    const x = gs.find(y => y.url === selUrl);
-    if (!x){ note(list, 'Selected game is no longer ongoing.'); selUrl = null; }
-    else if (x.pgn !== loadedPgn) selectGame(x, curUser);   // opponent moved: update board + analysis
+  $('big').textContent = evaluation;
+  $('big').classList.remove('stale');
+  $('depth').textContent = String(depth);
+  $('evalfill').style.height = (fraction * 100) + '%';
+  const uciMoves = pvMatch[1].trim().split(/\s+/);
+  const sanMoves = uciToSan(activeJob.fen, uciMoves);
+  $('pv').textContent = 'Principal variation: ' + sanMoves.join(' ');
+  if (uciMoves[0] && activeJob.fen === game.fen()) {
+    displayedBestUci = uciMoves[0];
+    displayedAnalysisFen = activeJob.fen;
+    $('best').textContent = sanMoves[0] || uciMoves[0];
+    renderArrow();
   }
 }
-async function refresh(){
-  if (!curUser) return $('apistatus').textContent = 'Connect a username first.';
-  if (inflight) return; inflight = true; $('apistatus').textContent = 'Checking…';
-  try {
-    renderGames(await api(curUser+'/games', true));
-    $('apistatus').textContent = '';
-    $('upd').textContent = 'Last checked '+new Date().toLocaleTimeString()+' · auto-checks every 30 s';
-  } catch(e){ $('apistatus').textContent = e.message; }
-  inflight = false;
+function uciToSan(fen, moves) {
+  const temp = new Chess(fen);
+  const output = [];
+  for (const uci of moves) {
+    const move = temp.move({
+      from:uci.slice(0, 2), to:uci.slice(2, 4),
+      promotion:uci[4] || 'q'
+    });
+    if (!move) break;
+    output.push(move.san);
+  }
+  return output;
 }
-$('connect').onclick = async () => {
-  const u = $('user').value.trim().toLowerCase();
-  if (!/^[a-z0-9_-]{3,25}$/.test(u)) return $('apistatus').textContent = 'Invalid username.';
-  try {
-    const prof = await api(u, true);
-    $('profile').innerHTML = `<p><b>${esc(prof.data.username)}</b> ${prof.data.name?'· '+esc(prof.data.name):''}</p>`;
-  } catch(e){ return $('apistatus').textContent = e.message; }
-  curUser = u; selUrl = null; playerColor = null;
-  refresh();
-};
-$('user').addEventListener('keydown', e => { if (e.key==='Enter') $('connect').click(); });
-$('refresh').onclick = refresh;
-setInterval(() => { if (curUser && !document.hidden) refresh(); }, 30000);
+function launchAnalysis(job) {
+  if (!worker || !engineReady) { pendingJob = job; return; }
+  activeJob = job;
+  searching = true;
+  stopping = false;
+  clearAnalysisDisplay('…');
+  $('big').classList.add('stale');
+  engineStatus('Analysing current position…');
+  worker.postMessage('ucinewgame');
+  worker.postMessage('position fen ' + job.fen);
+  worker.postMessage('go depth ' + $('depth-select').value);
+}
+function requestAnalysis() {
+  const fen = game.fen();
+  const job = {fen, token:++analysisToken};
+  displayedBestUci = null;
+  displayedAnalysisFen = null;
+  renderArrow();
 
-setGame(START, []);
+  if (game.game_over()) {
+    pendingJob = null;
+    clearAnalysisDisplay(game.in_checkmate() ? 'Mate' : 'Draw');
+    engineStatus('Game over in this position');
+    if (worker && searching && !stopping) {
+      stopping = true;
+      worker.postMessage('stop');
+    }
+    return;
+  }
+
+  if (!initEngine()) return;
+  if (!engineReady) {
+    pendingJob = job;
+    return;
+  }
+  if (searching) {
+    pendingJob = job;
+    if (!stopping) {
+      stopping = true;
+      worker.postMessage('stop');
+    }
+  } else {
+    launchAnalysis(job);
+  }
+}
+function stopAnalysis() {
+  analysisToken++;
+  pendingJob = null;
+  if (worker && searching && !stopping) {
+    stopping = true;
+    worker.postMessage('stop');
+  }
+  clearAnalysisDisplay();
+  engineStatus('Analysis stopped');
+}
+function positionChanged() {
+  $('input-status').textContent = '';
+  requestAnalysis();
+}
+
+/* -------------------- Chess.com Published Data API -------------------- */
+const apiCache = new Map();
+let retryAfterAt = 0;
+let apiBusy = false;
+const CACHE_MS = 10 * 60 * 1000;
+
+async function apiGet(path, force = false) {
+  const cached = apiCache.get(path);
+  if (cached && !force && Date.now() - cached.time < CACHE_MS) return cached.data;
+  if (Date.now() < retryAfterAt) {
+    throw new Error('API rate limit: retry in ' + Math.ceil((retryAfterAt - Date.now()) / 1000) + 's.');
+  }
+  const response = await fetch(API_BASE + path, {
+    headers:{'Accept':'application/json'}
+  });
+  if (response.status === 429) {
+    const retrySeconds = Number(response.headers.get('Retry-After')) || 30;
+    retryAfterAt = Date.now() + retrySeconds * 1000;
+    throw new Error('Chess.com API rate limited this request. Retry after ' + retrySeconds + 's.');
+  }
+  if (response.status === 404) throw new Error('Chess.com profile or data not found.');
+  if (!response.ok) throw new Error('Chess.com API returned HTTP ' + response.status + '.');
+  const data = await response.json();
+  apiCache.set(path, {time:Date.now(), data});
+  return data;
+}
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[ch]);
+}
+function usernameOf(player) {
+  if (!player) return 'Unknown';
+  return String(player.username || player).split('/').pop();
+}
+function gameColour(record, user) {
+  return usernameOf(record.white).toLowerCase() === user ? 'White' : 'Black';
+}
+function renderGames() {
+  const list = $('games');
+  list.replaceChildren();
+  if (currentMode === 'daily') {
+    const title = document.createElement('div');
+    title.className = 'heading';
+    title.textContent = 'Ongoing Daily Chess';
+    list.appendChild(title);
+    if (!dailyGames.length) addNote(list, 'No ongoing Daily Chess games returned.');
+    dailyGames.forEach(record => addGameRow(list, record, false));
+  } else {
+    const title = document.createElement('div');
+    title.className = 'heading';
+    title.textContent = 'Completed games' + (currentArchive ? ' — ' + currentArchive : '');
+    list.appendChild(title);
+    if (!completedGames.length) addNote(list, 'No completed games loaded for this archive.');
+    completedGames.forEach(record => addGameRow(list, record, true));
+    if (archiveMonths.length) {
+      const controls = document.createElement('div');
+      controls.className = 'row';
+      const newer = document.createElement('button');
+      newer.className = 'sec';
+      newer.textContent = 'Newer archive';
+      newer.disabled = archiveIndex <= 0;
+      newer.onclick = () => loadArchive(archiveIndex - 1);
+      const older = document.createElement('button');
+      older.className = 'sec';
+      older.textContent = 'Older archive';
+      older.disabled = archiveIndex >= archiveMonths.length - 1;
+      older.onclick = () => loadArchive(archiveIndex + 1);
+      controls.append(newer, older);
+      list.appendChild(controls);
+    }
+  }
+  if (activeGameUrl && currentMode === 'daily') {
+    const updated = dailyGames.find(record => record.url === activeGameUrl);
+    if (!updated) {
+      activeGameUrl = null;
+      activeGamePgn = null;
+      addNote(list, 'The selected Daily Chess game is no longer present in the latest response.');
+    } else if (updated.pgn && updated.pgn !== activeGamePgn) {
+      selectGame(updated);
+    }
+  }
+}
+function addNote(parent, text) {
+  const node = document.createElement('div');
+  node.className = 'note';
+  node.textContent = text;
+  parent.appendChild(node);
+}
+function addGameRow(parent, record, completed) {
+  const user = currentUser;
+  const ownColour = gameColour(record, user);
+  const opponent = ownColour === 'White' ? usernameOf(record.black) : usernameOf(record.white);
+  const row = document.createElement('div');
+  const type = record.time_class || 'chess';
+  const time = record.time_control || 'time control unavailable';
+  const result = completed
+    ? ' · ' + (record.white.result || '?') + ' / ' + (record.black.result || '?')
+    : ' · ' + (record.turn === ownColour.toLowerCase() ? 'your move' : 'waiting on opponent');
+  row.innerHTML = `vs <b>${escapeHTML(opponent)}</b> (${ownColour})` +
+    `<span class="dim"> · ${escapeHTML(type)} · ${escapeHTML(time)}` +
+    ` · ${record.rated ? 'rated' : 'unrated'}${escapeHTML(result)}</span>`;
+  row.addEventListener('click', () => selectGame(record));
+  parent.appendChild(row);
+}
+function selectGame(record) {
+  activeGameUrl = record.url || null;
+  activeGamePgn = record.pgn || null;
+  $('position-input').value = record.pgn || record.fen || '';
+  orientation = usernameOf(record.white).toLowerCase() === currentUser ? 'w' : 'b';
+  flipped = orientation === 'b';
+  if (record.pgn && loadPgnText(record.pgn, false)) return;
+  if (record.fen) {
+    const parsed = new Chess();
+    if (parsed.load(record.fen)) setPosition(parsed.fen(), []);
+    else $('input-status').textContent = 'The selected game supplied an invalid FEN.';
+  } else {
+    $('input-status').textContent = 'This game does not include a usable PGN or FEN.';
+  }
+}
+function loadPgnText(text, showError = true) {
+  const parsed = new Chess();
+  const ok = parsed.load_pgn(text);
+  if (!ok) {
+    if (showError) $('input-status').textContent = 'Could not parse this PGN.';
+    return false;
+  }
+  const headers = parsed.header();
+  const fen = headers.FEN || START_FEN;
+  setPosition(fen, parsed.history());
+  return true;
+}
+async function connectAccount() {
+  const username = $('username').value.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,25}$/.test(username)) {
+    $('api-status').textContent = 'Enter a valid Chess.com username.';
+    return;
+  }
+  if (apiBusy) return;
+  apiBusy = true;
+  $('api-status').textContent = 'Loading public profile…';
+  try {
+    const profile = await apiGet(username, true);
+    currentUser = username;
+    profileData = profile;
+    activeGameUrl = null;
+    activeGamePgn = null;
+    $('profile').textContent =
+      (profile.username || username) + (profile.name ? ' · ' + profile.name : '');
+    await loadDailyGames();
+    await loadArchiveList();
+    $('api-status').textContent = '';
+  } catch (error) {
+    $('api-status').textContent = error.message;
+  } finally {
+    apiBusy = false;
+  }
+}
+async function loadDailyGames() {
+  if (!currentUser) return;
+  try {
+    const data = await apiGet(currentUser + '/games', true);
+    dailyGames = data.games || [];
+    currentMode = 'daily';
+    renderGames();
+    setUpdatedTime();
+  } catch (error) {
+    $('api-status').textContent = error.message;
+  }
+}
+async function loadArchiveList() {
+  if (!currentUser) return;
+  try {
+    const data = await apiGet(currentUser + '/games/archives');
+    archiveMonths = (data.archives || []).map(url => url.split('/').slice(-2).join('/')).reverse();
+    archiveIndex = 0;
+    if (archiveMonths.length) await loadArchive(0);
+  } catch (error) {
+    $('api-status').textContent = error.message;
+  }
+}
+async function loadArchive(index) {
+  if (!currentUser || index < 0 || index >= archiveMonths.length) return;
+  const month = archiveMonths[index];
+  const path = currentUser + '/games/' + month;
+  $('api-status').textContent = 'Loading completed games…';
+  try {
+    const data = await apiGet(path);
+    completedGames = data.games || [];
+    currentArchive = month;
+    archiveIndex = index;
+    currentMode = 'completed';
+    renderGames();
+    setUpdatedTime();
+    $('api-status').textContent = '';
+  } catch (error) {
+    $('api-status').textContent = error.message;
+  }
+}
+function setUpdatedTime() {
+  $('last-updated').textContent = 'Last successful data update: ' + new Date().toLocaleString() +
+    '. This timestamp is when this browser fetched the response, not the game’s live update time.';
+}
+
+/* -------------------- UI controls -------------------- */
+$('first').onclick = () => gotoPly(0);
+$('prev').onclick = () => gotoPly(plyIndex - 1);
+$('next').onclick = () => gotoPly(plyIndex + 1);
+$('last').onclick = () => gotoPly(sans.length);
+$('flip').onclick = () => { flipped = !flipped; render(); };
+$('reset').onclick = () => {
+  activeGameUrl = null;
+  activeGamePgn = null;
+  flipped = false;
+  orientation = 'w';
+  $('position-input').value = '';
+  setPosition(START_FEN, []);
+};
+$('stop-engine').onclick = stopAnalysis;
+$('depth-select').onchange = requestAnalysis;
+
+$('load-fen').onclick = () => {
+  const parser = new Chess();
+  const fen = $('position-input').value.trim();
+  if (!parser.load(fen)) {
+    $('input-status').textContent = 'Invalid FEN. Check the placement, turn, castling, en passant, and counters.';
+    return;
+  }
+  activeGameUrl = null;
+  activeGamePgn = null;
+  setPosition(parser.fen(), []);
+};
+$('load-pgn').onclick = () => {
+  activeGameUrl = null;
+  activeGamePgn = null;
+  loadPgnText($('position-input').value.trim());
+};
+$('connect').onclick = connectAccount;
+$('username').addEventListener('keydown', event => {
+  if (event.key === 'Enter') connectAccount();
+});
+$('show-daily').onclick = () => {
+  currentMode = 'daily';
+  renderGames();
+  if (currentUser) loadDailyGames();
+};
+$('show-completed').onclick = async () => {
+  currentMode = 'completed';
+  if (archiveMonths.length) await loadArchive(archiveIndex);
+  else renderGames();
+};
+
+window.addEventListener('resize', renderArrow);
+setPosition(START_FEN, []);
 </script>
 </body>
 </html>
