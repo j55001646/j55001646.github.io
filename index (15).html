@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>GROUNDTECH – Live Staff Availability</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --green:#00c853; --yellow:#ffd600; --red:#ff1744;
+    --row:min(9vh,5.2vw);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;color:#fff;
+    font-family:"Helvetica Neue",Arial,"Segoe UI",sans-serif;overflow:hidden}
+  main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--row)*.45)}
+  h1{font-size:calc(var(--row)*.95);letter-spacing:.14em;font-weight:700;text-align:center;line-height:1}
+  h2{font-size:calc(var(--row)*.3);letter-spacing:.3em;font-weight:400;text-align:center;margin-top:calc(var(--row)*.18);color:#bbb}
+  ul{list-style:none;display:flex;flex-direction:column;gap:calc(var(--row)*.28)}
+  li{display:flex;align-items:center;gap:calc(var(--row)*.4);font-size:calc(var(--row)*.62);line-height:1}
+  .dot{flex:none;width:calc(var(--row)*.72);height:calc(var(--row)*.72);border-radius:50%}
+  .green{background:var(--green)} .yellow{background:var(--yellow)} .red{background:var(--red)}
+  .name{font-weight:600}
+  .state{font-weight:400;color:#ddd;white-space:nowrap}
+  .sep{color:#777}
+  #banner{position:fixed;left:0;right:0;top:0;padding:.7vh 1vw;text-align:center;
+    font-size:max(14px,2.4vh);font-weight:700;letter-spacing:.08em;display:none}
+  #banner.demo{display:block;background:#fff;color:#000}
+  #banner.stale{display:block;background:var(--red);color:#fff}
+  #demo-tools{position:fixed;bottom:1.2vh;left:0;right:0;text-align:center;font-size:max(12px,1.8vh);color:#888;display:none}
+  #demo-tools button{background:#000;color:#fff;border:1px solid #666;border-radius:6px;
+    padding:.5em 1em;margin:0 .3em;font-size:inherit;cursor:pointer}
+  body.demo li{cursor:pointer}
+  body.demo #demo-tools{display:block}
+</style>
+</head>
+<body>
+<div id="banner" role="status"></div>
+<main>
+  <header><h1>GROUNDTECH</h1><h2>LIVE STAFF AVAILABILITY</h2></header>
+  <ul id="board"></ul>
+</main>
+<div id="demo-tools">
+  Demo: click a name to change its status
+  <button id="auto" type="button">Auto-change: off</button>
+</div>
+
+<script>
+/* ============================== CONFIG ============================== */
+const CONFIG = {
+  // "demo" shows example staff. "live" reads real data from the Groundtech
+  // backend (the small Node service that talks to 3CX - built in Stage 3).
+  mode: "demo",
+
+  // Live feed (Server-Sent Events). Must be https if this page is on https.
+  liveUrl: "/events",
+
+  // Live data counts as stale if nothing is heard for this long (seconds).
+  staleAfterSeconds: 15,
+
+  // Demo staff. Edit freely.
+  demoStaff: ["Test User","John Smith","Sarah Jones","David Brown","Emma Wilson","James Taylor"]
+};
+// Override from the address bar: ?demo  or  ?live
+const q = new URLSearchParams(location.search);
+if (q.has("demo")) CONFIG.mode = "demo";
+if (q.has("live")) CONFIG.mode = "live";
+
+/* ===================== STATUS LOGIC (section 4) ===================== */
+// Priority: DND (red) > on a call (yellow) > available (green)
+function statusOf(p){
+  if (p.presence === "dnd") return {c:"red",   t:"DO NOT DISTURB"};
+  if (p.onCall)             return {c:"yellow",t:"ON A CALL"};
+  return                           {c:"green", t:"AVAILABLE"};
+}
+
+/* ============================== RENDER ============================== */
+const board = document.getElementById("board");
+const banner = document.getElementById("banner");
+let staff = [];   // [{name, presence:"available"|"dnd", onCall:boolean}]
+
+function render(){
+  board.replaceChildren(...staff.map((p,i)=>{
+    const s = statusOf(p), li = document.createElement("li");
+    li.innerHTML = '<span class="dot '+s.c+'"></span><span class="name"></span>'+
+                   '<span class="sep">–</span><span class="state">'+s.t+'</span>';
+    li.querySelector(".name").textContent = p.name;   // names set as text, never HTML
+    if (CONFIG.mode==="demo") li.onclick = ()=>cycle(i);
+    return li;
+  }));
+}
+
+/* ============================== DEMO MODE ============================ */
+// Cycle covers every case, including DND while on a call (must show red).
+const CYCLE = [
+  {presence:"available",onCall:false},  // green
+  {presence:"available",onCall:true},   // yellow
+  {presence:"dnd",onCall:false},        // red
+  {presence:"dnd",onCall:true}          // red (DND beats call)
+];
+function cycle(i){
+  const p=staff[i];
+  const k=CYCLE.findIndex(x=>x.presence===p.presence&&x.onCall===p.onCall);
+  Object.assign(p,CYCLE[(k+1)%CYCLE.length]); render();
+}
+function startDemo(){
+  document.body.classList.add("demo");
+  banner.className="demo";
+  banner.textContent="DEMO MODE – EXAMPLE DATA, NOT REAL STAFF";
+  staff = CONFIG.demoStaff.map((n,i)=>({name:n,...CYCLE[i%3]}));
+  render();
+  let timer=null; const btn=document.getElementById("auto");
+  btn.onclick=()=>{
+    if(timer){clearInterval(timer);timer=null;btn.textContent="Auto-change: off";}
+    else{timer=setInterval(()=>cycle(Math.floor(Math.random()*staff.length)),1500);
+         btn.textContent="Auto-change: on";}
+  };
+}
+
+/* ============================== LIVE MODE ============================ */
+// The backend pushes JSON like:
+//   {"staff":[{"name":"John Smith","presence":"available","onCall":false}, ...]}
+// Names, presence and call state only - no numbers or caller details.
+function startLive(){
+  let lastHeard=0, es;
+  const markStale=()=>{banner.className="stale";
+    banner.textContent="CONNECTION TO 3CX LOST – INFORMATION MAY BE OUT OF DATE";};
+  const markFresh=()=>{banner.className="";banner.textContent="";};
+  function connect(){
+    es = new EventSource(CONFIG.liveUrl);
+    es.onmessage = e=>{
+      try{
+        const d=JSON.parse(e.data);
+        if(d.stale){markStale();return;}          // backend says 3CX is unreachable
+        staff=d.staff||[]; lastHeard=Date.now(); markFresh(); render();
+      }catch(_){}
+    };
+    es.onerror = ()=>{ markStale(); };            // browser auto-reconnects; fresh data arrives on reconnect
+  }
+  connect();
+  setInterval(()=>{ if(lastHeard && Date.now()-lastHeard > CONFIG.staleAfterSeconds*1000) markStale(); },2000);
+  markStale(); banner.textContent="CONNECTING TO 3CX…";
+}
+
+CONFIG.mode==="live" ? startLive() : startDemo();
+</script>
+</body>
+</html>
